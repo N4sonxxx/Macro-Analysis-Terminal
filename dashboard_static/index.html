@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Macro Analysis Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  :root{
+    --bg:#060d1a;--surface:#0d1b2e;--surface2:#112240;--border:#1e3a5f;
+    --gold:#f4c542;--gold2:#e8a800;--green:#00d68f;--red:#ff4d6d;
+    --blue:#4facfe;--text:#e2e8f0;--muted:#7a8fa6;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;}
+
+  /* Layout */
+  .header{background:linear-gradient(135deg,#0d1b2e,#112240);border-bottom:1px solid var(--border);padding:18px 32px;display:flex;align-items:center;gap:16px;}
+  .logo{width:42px;height:42px;background:linear-gradient(135deg,var(--gold),var(--gold2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;}
+  .header h1{font-size:1.3rem;font-weight:700;letter-spacing:-.3px;}
+  .header span{font-size:.75rem;color:var(--muted);margin-top:2px;}
+  .header-right{margin-left:auto;display:flex;gap:10px;align-items:center;}
+  .pill{background:rgba(0,214,143,.12);color:var(--green);border:1px solid rgba(0,214,143,.25);padding:4px 12px;border-radius:20px;font-size:.72rem;font-weight:600;}
+
+  .main{padding:28px 32px;display:grid;gap:20px;}
+  .top-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+  .bottom-grid{display:grid;grid-template-columns:2fr 1fr;gap:20px;}
+  .analysis-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+
+  /* Cards */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px;}
+  .card-title{font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;}
+
+  /* Stat cards */
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;position:relative;overflow:hidden;}
+  .stat-card::before{content:'';position:absolute;top:0;right:0;width:80px;height:80px;border-radius:50%;opacity:.08;transform:translate(20px,-20px);}
+  .stat-card.gold-card::before{background:var(--gold);}
+  .stat-card.pred-card::before{background:var(--blue);}
+  .stat-card.conf-card::before{background:var(--green);}
+  .stat-card.data-card::before{background:var(--red);}
+  .stat-label{font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;}
+  .stat-val{font-size:2rem;font-weight:800;margin:6px 0 4px;line-height:1;}
+  .stat-sub{font-size:.75rem;color:var(--muted);}
+  .stat-badge{display:inline-flex;align-items:center;gap:5px;font-size:.78rem;font-weight:600;padding:3px 9px;border-radius:20px;margin-top:6px;}
+  .up{background:rgba(0,214,143,.12);color:var(--green);}
+  .down{background:rgba(255,77,109,.12);color:var(--red);}
+
+  /* Prediction ring */
+  .pred-ring{display:flex;gap:20px;align-items:center;margin-top:8px;}
+  .ring-wrap{position:relative;width:90px;height:90px;}
+  .ring-wrap svg{transform:rotate(-90deg);}
+  .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .ring-pct{font-size:1.2rem;font-weight:800;}
+  .ring-label{font-size:.6rem;color:var(--muted);font-weight:600;}
+  .pred-details{flex:1;}
+  .pred-outcome{font-size:1.6rem;font-weight:800;letter-spacing:-1px;}
+  .pred-outcome.miss{color:var(--red);}
+  .pred-outcome.beat{color:var(--green);}
+  .pred-event{font-size:.75rem;color:var(--muted);margin-top:4px;}
+
+  /* Chart */
+  .chart-wrap{position:relative;height:260px;}
+
+  /* Pattern table */
+  .pattern-table{width:100%;border-collapse:collapse;font-size:.78rem;}
+  .pattern-table th{color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.68rem;text-transform:uppercase;}
+  .pattern-table td{padding:9px 10px;border-bottom:1px solid rgba(30,58,95,.4);}
+  .pattern-table tr:hover td{background:rgba(255,255,255,.02);}
+  .outcome-badge{padding:2px 8px;border-radius:10px;font-size:.68rem;font-weight:700;}
+  .outcome-miss{background:rgba(255,77,109,.15);color:var(--red);}
+  .outcome-beat{background:rgba(0,214,143,.15);color:var(--green);}
+
+  /* Situation grid */
+  .sit-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .sit-item{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px 14px;}
+  .sit-key{font-size:.66rem;color:var(--muted);font-weight:600;text-transform:uppercase;}
+  .sit-val{font-size:1.05rem;font-weight:700;margin-top:3px;}
+  .pos{color:var(--green);}
+  .neg{color:var(--red);}
+
+  /* Analysis note */
+  .analysis-note{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:10px;padding:16px;font-size:.82rem;line-height:1.7;color:#c8d6e5;max-height:360px;overflow-y:auto;}
+  .analysis-note strong{color:var(--gold);font-weight:600;}
+
+  /* Run panel */
+  .run-panel{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  #eventSelect{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:9px 14px;font-family:inherit;font-size:.82rem;}
+  .btn{padding:9px 20px;border-radius:8px;border:none;font-family:inherit;font-size:.82rem;font-weight:600;cursor:pointer;transition:all .2s;}
+  .btn-primary{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#000;}
+  .btn-primary:hover{opacity:.9;transform:translateY(-1px);}
+  .btn-primary:disabled{opacity:.5;cursor:not-allowed;transform:none;}
+  .run-status{font-size:.78rem;color:var(--muted);}
+  .run-status.loading{color:var(--gold);}
+  .run-status.done{color:var(--green);}
+  .run-status.err{color:var(--red);}
+
+  /* History list */
+  .history-list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;}
+  .history-item{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:8px;padding:10px 14px;cursor:pointer;transition:background .15s;}
+  .history-item:hover{background:rgba(255,255,255,.05);}
+  .history-name{font-size:.78rem;font-weight:600;}
+  .history-date{font-size:.68rem;color:var(--muted);margin-top:2px;}
+
+  .loading-overlay{display:none;position:fixed;inset:0;background:rgba(6,13,26,.8);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:14px;}
+  .spinner{width:44px;height:44px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .loading-overlay.active{display:flex;}
+
+  /* Tabs */
+  .tab-nav{display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 32px;background:var(--surface);}
+  .tab-btn{padding:14px 22px;font-family:inherit;font-size:.82rem;font-weight:600;background:none;border:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;letter-spacing:.2px;}
+  .tab-btn:hover{color:var(--text);}
+  .tab-btn.active{color:var(--gold);border-bottom-color:var(--gold);}
+  .tab-panel{display:none;}
+  .tab-panel.active{display:block;}
+
+  /* Calendar */
+  .cal-wrap{padding:28px 32px;}
+  .cal-controls{display:flex;gap:12px;align-items:center;margin-bottom:18px;flex-wrap:wrap;}
+  .cal-search{background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 14px;font-family:inherit;font-size:.8rem;width:220px;}
+  .cal-filter{background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 14px;font-family:inherit;font-size:.8rem;cursor:pointer;}
+  .cal-table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
+  .cal-table{width:100%;border-collapse:collapse;font-size:.8rem;}
+  .cal-table th{background:#0a1628;color:var(--muted);font-weight:600;text-align:left;padding:11px 14px;border-bottom:1px solid var(--border);font-size:.68rem;text-transform:uppercase;letter-spacing:.6px;white-space:nowrap;}
+  .cal-table td{padding:11px 14px;border-bottom:1px solid rgba(30,58,95,.35);vertical-align:middle;}
+  .cal-table tr.upcoming-row td{background:rgba(244,197,66,.04);}
+  .cal-table tr.upcoming-row:hover td{background:rgba(244,197,66,.08);}
+  .cal-table tr:not(.upcoming-row):hover td{background:rgba(255,255,255,.02);}
+  .cal-table tr:last-child td{border-bottom:none;}
+  .impact-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+  .impact-high{background:#ff4d6d;box-shadow:0 0 6px rgba(255,77,109,.5);}
+  .impact-med{background:#f4c542;}
+  .impact-low{background:#7a8fa6;}
+  .cal-currency{font-weight:700;font-size:.72rem;color:var(--gold);}
+  .cal-event{font-weight:500;color:var(--text);}
+  .cal-event.upcoming-ev{color:var(--gold);font-weight:600;}
+  .cal-actual{font-weight:700;}
+  .beat-val{color:var(--green);}
+  .miss-val{color:var(--red);}
+  .neutral-val{color:var(--text);}
+  .ai-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:700;white-space:nowrap;}
+  .ai-beat{background:rgba(0,214,143,.12);color:var(--green);border:1px solid rgba(0,214,143,.2);}
+  .ai-miss{background:rgba(255,77,109,.12);color:var(--red);border:1px solid rgba(255,77,109,.2);}
+  .ai-pending{background:rgba(244,197,66,.1);color:var(--gold);border:1px solid rgba(244,197,66,.2);}
+  .ai-none{color:var(--muted);font-size:.7rem;}
+  .cal-date{color:var(--muted);font-size:.75rem;white-space:nowrap;}
+  .cal-date.upcoming-date{color:var(--gold);font-weight:600;font-size:.75rem;}
+  .mini-bar{display:flex;align-items:flex-end;gap:2px;height:20px;}
+  .mini-bar-seg{width:4px;border-radius:2px 2px 0 0;min-height:2px;}
+  .analyze-btn{padding:3px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:.68rem;font-family:inherit;cursor:pointer;transition:all .15s;}
+  .analyze-btn:hover{border-color:var(--gold);color:var(--gold);}
+  .search-bar::placeholder{color:#4a6382;}
+
+  /* Markdown Rendering inside Modal */
+  .markdown-body { font-size: 0.95rem; line-height: 1.7; color: var(--text); }
+  .markdown-body h1, .markdown-body h2, .markdown-body h3 { margin-top: 1.5em; margin-bottom: 0.75em; font-weight: 600; color: var(--gold); }
+  .markdown-body h1 { font-size: 1.5rem; }
+  .markdown-body h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+  .markdown-body h3 { font-size: 1.1rem; }
+  .markdown-body p { margin-bottom: 1em; }
+  .markdown-body ul, .markdown-body ol { margin-bottom: 1em; padding-left: 1.5em; }
+  .markdown-body li { margin-bottom: 0.25em; }
+  .markdown-body strong { font-weight: 700; color: var(--text); }
+  .markdown-body table { width: 100%; border-collapse: collapse; margin-bottom: 1.5em; }
+  .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; }
+  .markdown-body th { background: rgba(0,0,0,0.3); font-weight: 600; }
+  .markdown-body blockquote { border-left: 4px solid var(--gold); padding-left: 1em; color: var(--muted); margin-bottom: 1em; background: rgba(0,0,0,0.1); padding: 0.5rem 1rem; border-radius: 4px;}
+  .markdown-body code { font-family: monospace; background: rgba(0,0,0,0.3); padding: 0.2em 0.4em; border-radius: 4px; font-size: 0.9em; color: var(--blue);}
+  .markdown-body pre { background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 6px; overflow-x: auto; margin-bottom: 1em; }
+  .markdown-body pre code { background: none; padding: 0; color: inherit; }
+  .markdown-body hr { border: none; border-top: 1px solid var(--border); margin: 1.5em 0; }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div style="color:var(--gold);font-weight:600;">Running Analysis Pipeline...</div>
+  <div style="font-size:.78rem;color:var(--muted);">This may take 30–60 seconds</div>
+</div>
+
+<header class="header">
+  <div class="logo">⚡</div>
+  <div>
+    <h1>Macro Analysis Engine</h1>
+    <span>XAUUSD × Macro Intelligence Platform</span>
+  </div>
+  <div class="header-right">
+    <div class="pill">● LIVE</div>
+    <div id="lastUpdate" style="font-size:.72rem;color:var(--muted);"></div>
+  </div>
+</header>
+
+<nav class="tab-nav">
+  <button class="tab-btn active" id="tab-dashboard" onclick="switchTab('dashboard')">📊 Dashboard</button>
+  <button class="tab-btn" id="tab-calendar" onclick="switchTab('calendar')">🗓️ Predictive News Calendar</button>
+</nav>
+
+<div id="panel-dashboard" class="tab-panel active">
+<div class="main">
+
+  <!-- Top stat cards -->
+  <div class="top-cards">
+    <div class="stat-card gold-card">
+      <div class="stat-label">Gold Price (XAUUSD)</div>
+      <div class="stat-val" id="goldPrice" style="color:var(--gold);">—</div>
+      <div id="goldChange" class="stat-badge">—</div>
+      <div class="stat-sub" id="goldDate" style="margin-top:6px;">Loading...</div>
+    </div>
+    <div class="stat-card pred-card" id="predCard">
+      <div class="stat-label">Next Event Prediction</div>
+      <div class="stat-val" id="predVal" style="color:var(--blue);">—</div>
+      <div class="stat-sub" id="predEvent">Run analysis to populate</div>
+    </div>
+    <div class="stat-card conf-card">
+      <div class="stat-label">Pattern Confidence</div>
+      <div class="stat-val" id="confVal" style="color:var(--green);">—</div>
+      <div class="stat-sub">Weighted historical confidence</div>
+    </div>
+    <div class="stat-card data-card">
+      <div class="stat-label">Data Coverage</div>
+      <div class="stat-val" style="color:var(--gold);">18 yrs</div>
+      <div class="stat-sub" id="patternCount">343 patterns · 5,910 events</div>
+    </div>
+  </div>
+
+  <!-- Chart + Prediction -->
+  <div class="bottom-grid">
+    <div class="card">
+      <div class="card-title">XAUUSD Price History</div>
+      <div class="chart-wrap"><canvas id="goldChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Current Gold Situation</div>
+      <div class="sit-grid" id="situationGrid">
+        <div class="sit-item"><div class="sit-key">1-Day Return</div><div class="sit-val" id="s1d">—</div></div>
+        <div class="sit-item"><div class="sit-key">3-Day Return</div><div class="sit-val" id="s3d">—</div></div>
+        <div class="sit-item"><div class="sit-key">5-Day Return</div><div class="sit-val" id="s5d">—</div></div>
+        <div class="sit-item"><div class="sit-key">RSI (14d)</div><div class="sit-val" id="srsi">—</div></div>
+        <div class="sit-item"><div class="sit-key">ATR (14d)</div><div class="sit-val" id="satr">—</div></div>
+        <div class="sit-item"><div class="sit-key">SMA200 Dist</div><div class="sit-val" id="ssma">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Run new analysis -->
+  <div class="card">
+    <div class="card-title">Run New Analysis</div>
+    <div class="run-panel">
+      <select id="eventSelect">
+        <option>Non-Farm Employment Change</option>
+        <option>CPI y/y</option>
+        <option>CPI m/m</option>
+        <option>Core CPI m/m</option>
+        <option>PPI m/m</option>
+        <option>Core PPI m/m</option>
+        <option>Federal Funds Rate</option>
+        <option>FOMC Statement</option>
+        <option>FOMC Meeting Minutes</option>
+        <option>ISM Manufacturing PMI</option>
+        <option>ISM Services PMI</option>
+        <option>Retail Sales m/m</option>
+        <option>Core Retail Sales m/m</option>
+        <option>Advance GDP q/q</option>
+        <option>Trade Balance</option>
+        <option>CB Consumer Confidence</option>
+        <option>ADP Non-Farm Employment Change</option>
+        <option>Unemployment Rate</option>
+        <option>Core PCE Price Index m/m</option>
+        <option>Average Hourly Earnings m/m</option>
+        <option>Building Permits</option>
+        <option>Durable Goods Orders m/m</option>
+        <option>Core Durable Goods Orders m/m</option>
+        <option>Existing Home Sales</option>
+        <option>Chicago PMI</option>
+        <option>Empire State Manufacturing Index</option>
+      </select>
+      <button class="btn btn-primary" id="runBtn" onclick="runAnalysis()">⚡ Analyze Event</button>
+      <span class="run-status" id="runStatus"></span>
+    </div>
+  </div>
+
+  <!-- Patterns + Analysis -->
+  <div class="analysis-grid">
+    <div class="card">
+      <div class="card-title">Top Matching Historical Patterns</div>
+      <table class="pattern-table">
+        <thead>
+          <tr>
+            <th>ID</th><th>N Events</th><th>Outcome</th><th>Conf</th><th>Sim</th><th>Avg T+1</th><th>Avg T+5</th><th>Vol</th>
+          </tr>
+        </thead>
+        <tbody id="patternBody"></tbody>
+      </table>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-title">AI Reasoning Note</div>
+        <div class="analysis-note" id="analysisNote">Run an analysis to see the AI-generated Bloomberg-style note here.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Analysis History</div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div><!-- end panel-dashboard -->
+
+<!-- PREDICTIVE NEWS CALENDAR TAB -->
+<div id="panel-calendar" class="tab-panel">
+<div class="cal-wrap">
+  <div class="cal-controls">
+    <input class="cal-search" id="calSearch" placeholder="Search events..." oninput="filterCalendar()" />
+    <select class="cal-filter" id="calImpact" onchange="filterCalendar()">
+      <option value="all">All Impacts</option>
+      <option value="high">High Impact</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+    </select>
+    <select class="cal-filter" id="calStatus" onchange="filterCalendar()">
+      <option value="all">All Events</option>
+      <option value="upcoming">Upcoming Only</option>
+      <option value="released">Released Only</option>
+    </select>
+    <input type="month" class="cal-filter" id="calMonth" onchange="filterCalendar()" style="color-scheme: dark; padding: 0.2rem 0.5rem;" title="Filter by Month" />
+    <span style="font-size:.75rem;color:var(--muted);margin-left:auto;" id="calCount"></span>
+    <button id="syncCalBtn" onclick="syncCalendar()" style="padding: 0.4rem 1rem; font-size: 0.8rem; margin-left: 1rem; border-radius: 6px; background: rgba(79, 172, 254, 0.1); border: 1px solid var(--blue); color: var(--blue); cursor: pointer; transition: all 0.2s;">&#10227; Sync Live Data</button>
+  </div>
+  <div class="cal-table-wrap">
+    <table class="cal-table" id="calTable">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Currency</th>
+          <th>Impact</th>
+          <th>Event Detail</th>
+          <th>Previous</th>
+          <th>Forecast</th>
+          <th style="color:var(--gold);">&#9889; Predictive AI</th>
+          <th>Actual</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="calBody"></tbody>
+    </table>
+  </div>
+</div>
+</div><!-- end panel-calendar -->
+<script>
+let goldChart;
+let calendarData = [];
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'calendar' && calendarData.length === 0) fetchCalendar();
+}
+
+function miniBarHtml(beat) {
+  if (beat === null) return '<span style="color:var(--muted);font-size:.7rem;">—</span>';
+  const heights = [4, 6, 5, 8, 7, 10, beat === 'beat' ? 14 : 4];
+  const color = beat === 'beat' ? '#00d68f' : beat === 'miss' ? '#ff4d6d' : '#7a8fa6';
+  return '<div class="mini-bar">' +
+    heights.map(h => `<div class="mini-bar-seg" style="height:${h}px;background:${color};"></div>`).join('') +
+    '</div>';
+}
+
+function aiBadgeHtml(pred, conf) {
+  if (pred === '—') return '<span style="color:var(--muted);font-size:1.1rem;">—</span>';
+  if (!pred || pred === 'Pending') return '<span class="ai-badge ai-pending">&#9200; Pending</span>';
+  if (pred === 'BEAT') return `<span class="ai-badge ai-beat">&#9650; BEAT${conf ? ' ' + conf + '%' : ''}</span>`;
+  if (pred === 'MISS') return `<span class="ai-badge ai-miss">&#9660; MISS${conf ? ' ' + conf + '%' : ''}</span>`;
+  return `<span class="ai-badge ai-pending">${pred}</span>`;
+}
+
+async function fetchCalendar() {
+  const r = await fetch(`/api/calendar-events?t=${Date.now()}`);
+  const d = await r.json();
+  calendarData = d.events || [];
+  renderCalendar(calendarData);
+}
+
+async function syncCalendar() {
+  const btn = document.getElementById('syncCalBtn');
+  const originalHtml = btn.innerHTML;
+  btn.innerHTML = '&#8987; Syncing...';
+  btn.style.opacity = '0.7';
+  btn.style.pointerEvents = 'none';
+  try {
+    await fetch('/api/sync-calendar', { method: 'POST' });
+    await fetchCalendar();
+  } catch(e) {
+    console.error('Error syncing calendar:', e);
+  }
+  btn.innerHTML = originalHtml;
+  btn.style.opacity = '1';
+  btn.style.pointerEvents = 'auto';
+}
+
+function filterCalendar() {
+  const search = document.getElementById('calSearch').value.toLowerCase();
+  const impact = document.getElementById('calImpact').value;
+  const status = document.getElementById('calStatus').value;
+  const monthFilter = document.getElementById('calMonth').value;
+  
+  let filtered = calendarData;
+  if (search) filtered = filtered.filter(e => e.event.toLowerCase().includes(search));
+  if (impact !== 'all') filtered = filtered.filter(e => e.impact === impact);
+  if (status !== 'all') filtered = filtered.filter(e => e.status === status);
+  if (monthFilter) {
+      filtered = filtered.filter(e => {
+          const d = new Date(e.date);
+          if (isNaN(d.getTime())) return false;
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          return `${y}-${m}` === monthFilter;
+      });
+  }
+  renderCalendar(filtered);
+}
+
+let currentRenderedEvents = [];
+
+function renderCalendar(events) {
+  currentRenderedEvents = events;
+  const tbody = document.getElementById('calBody');
+  const count = document.getElementById('calCount');
+  count.textContent = events.length + ' events';
+  tbody.innerHTML = '';
+  let i = 0;
+  for (const ev of events) {
+    const isUpcoming = ev.status === 'upcoming';
+    const impDot = `<span class="impact-dot impact-${ev.impact === 'high' ? 'high' : ev.impact === 'medium' ? 'med' : 'low'}"></span>`;
+    const actualCls = ev.surprise === 'beat' ? 'beat-val' : ev.surprise === 'miss' ? 'miss-val' : 'neutral-val';
+    const actualVal = isUpcoming ? '<span style="color:var(--muted);">—</span>' :
+      `<span class="cal-actual ${actualCls}">${ev.actual}</span>`;
+    tbody.innerHTML += `<tr class="${isUpcoming ? 'upcoming-row' : ''} cursor-pointer" onclick="openEventDetail(${i})" style="cursor: pointer;">
+      <td><div class="cal-date ${isUpcoming ? 'upcoming-date' : ''}">${ev.date}</div><div style="font-size:.65rem;color:var(--muted);">${ev.time}</div></td>
+      <td><span class="cal-currency">${ev.currency}</span></td>
+      <td>${impDot}</td>
+      <td><span class="cal-event ${isUpcoming ? 'upcoming-ev' : ''}">${ev.event}</span></td>
+      <td><span style="color:var(--muted);">${ev.previous}</span></td>
+      <td><span style="color:var(--muted);">${ev.forecast}</span></td>
+      <td>${aiBadgeHtml(ev.ai_prediction, ev.ai_confidence)}</td>
+      <td>${actualVal}</td>
+      <td><button class="analyze-btn" onclick="event.stopPropagation(); quickAnalyze('${ev.event.replace(/'/g,"\\'")}')">&#9889; Analyze</button></td>
+    </tr>`;
+    i++;
+  }
+}
+
+async function openEventDetail(index) {
+  const ev = currentRenderedEvents[index];
+  
+  let modal = document.getElementById('eventDetailModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'eventDetailModal';
+    document.body.appendChild(modal);
+  }
+  
+  let analysisHtml = '<p style="color:var(--muted);">No detailed AI analysis available for this event yet.</p>';
+  
+  if (ev.analysis_file) {
+     analysisHtml = '<div style="color:var(--accent-blue);">Loading analysis from vault...</div>';
+     fetch(`/api/analysis-file?filename=${encodeURIComponent(ev.analysis_file)}`)
+       .then(r => r.json())
+       .then(d => {
+           if (d.content) {
+               document.getElementById('modalAnalysisContent').innerHTML = `<div class="markdown-body" style="background: rgba(0,0,0,0.2); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border); overflow-x: auto;">${marked.parse(d.content)}</div>`;
+           } else {
+               document.getElementById('modalAnalysisContent').innerHTML = '<p style="color:var(--muted);">Could not load analysis file.</p>';
+           }
+       }).catch(e => {
+           document.getElementById('modalAnalysisContent').innerHTML = '<p style="color:#ef4444;">Error loading analysis.</p>';
+       });
+  }
+  
+  modal.innerHTML = `
+    <div class="glass-panel" style="max-width: 800px; width: 90%; max-height: 90vh; overflow-y: auto; padding: 2rem; position: relative; border: 1px solid var(--border); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);">
+       <button onclick="document.getElementById('eventDetailModal').style.display='none'" style="position: absolute; right: 1.5rem; top: 1.5rem; background: var(--bg-hover); border: 1px solid var(--border); color: var(--text); width: 36px; height: 36px; border-radius: 50%; font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.2s;">&times;</button>
+       
+       <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; padding-right: 3rem;">
+          <span class="impact-dot impact-${ev.impact === 'high' ? 'high' : ev.impact === 'medium' ? 'med' : 'low'}" style="transform: scale(1.5);"></span>
+          <h2 style="margin: 0; font-size: 1.8rem; font-weight: 600; text-shadow: 0 0 20px rgba(255,255,255,0.1);">${ev.event}</h2>
+       </div>
+       
+       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem; background: rgba(0,0,0,0.15); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--border);">
+          <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Date & Time</div>
+            <div style="font-size: 1.1rem; font-weight: 500;">${ev.date} ${ev.time !== '—' ? '@ ' + ev.time : ''}</div>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Currency</div>
+            <div style="font-size: 1.1rem; font-weight: 500;">${ev.currency}</div>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Actual</div>
+            <div style="font-size: 1.2rem; font-weight: 600; color: ${ev.surprise === 'beat' ? 'var(--accent-green)' : ev.surprise === 'miss' ? 'var(--accent-red)' : 'var(--text)'};">${ev.actual}</div>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Forecast</div>
+            <div style="font-size: 1.1rem; font-weight: 500; color: var(--muted);">${ev.forecast}</div>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Previous</div>
+            <div style="font-size: 1.1rem; font-weight: 500; color: var(--muted);">${ev.previous}</div>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">AI Prediction</div>
+            <div style="margin-top: 0.25rem;">${aiBadgeHtml(ev.ai_prediction, ev.ai_confidence)}</div>
+          </div>
+       </div>
+       
+       <h3 style="margin-top: 0; margin-bottom: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.75rem; color: var(--text); font-weight: 500; display: flex; align-items: center; gap: 0.5rem;">
+         <span style="color: var(--accent-blue);">&#9889;</span> AI Analysis Report
+       </h3>
+       <div id="modalAnalysisContent">
+          ${analysisHtml}
+       </div>
+    </div>
+  `;
+  
+  modal.style.display = 'flex';
+  modal.style.alignItems = 'center';
+  modal.style.justifyContent = 'center';
+  modal.style.position = 'fixed';
+  modal.style.top = '0';
+  modal.style.left = '0';
+  modal.style.width = '100vw';
+  modal.style.height = '100vh';
+  modal.style.background = 'rgba(10, 10, 12, 0.8)';
+  modal.style.backdropFilter = 'blur(8px)';
+  modal.style.zIndex = '99999';
+  modal.style.opacity = '0';
+  modal.style.transition = 'opacity 0.2s ease-in-out';
+  
+  // Close on outside click
+  modal.onclick = function(e) {
+      if (e.target === modal) {
+          modal.style.opacity = '0';
+          setTimeout(() => modal.style.display = 'none', 200);
+      }
+  };
+  
+  // Fade in
+  setTimeout(() => modal.style.opacity = '1', 10);
+}
+
+async function quickAnalyze(eventName) {
+  document.getElementById('eventSelect').value = eventName;
+  switchTab('dashboard');
+  runAnalysis();
+}
+
+async function fetchStatus() {
+  const r = await fetch('/api/status');
+  const d = await r.json();
+  document.getElementById('goldPrice').textContent = '$' + d.gold_price.toLocaleString();
+  const chg = d.gold_change_pct;
+  const el = document.getElementById('goldChange');
+  el.textContent = (chg >= 0 ? '▲ +' : '▼ ') + chg + '%';
+  el.className = 'stat-badge ' + (chg >= 0 ? 'up' : 'down');
+  document.getElementById('goldDate').textContent = 'As of ' + d.gold_date;
+  document.getElementById('lastUpdate').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+async function fetchChart() {
+  const r = await fetch('/api/gold-chart?days=180');
+  const d = await r.json();
+  const ctx = document.getElementById('goldChart').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 260);
+  grad.addColorStop(0, 'rgba(244,197,66,.25)');
+  grad.addColorStop(1, 'rgba(244,197,66,0)');
+  if (goldChart) goldChart.destroy();
+  goldChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: d.dates,
+      datasets: [{
+        data: d.prices,
+        borderColor: '#f4c542',
+        backgroundColor: grad,
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: true,
+        tension: .3
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { intersect: false, mode: 'index' },
+      plugins: { legend: { display: false }, tooltip: {
+        backgroundColor: '#0d1b2e',
+        borderColor: '#1e3a5f',
+        borderWidth: 1,
+        callbacks: { label: ctx => ' $' + ctx.raw.toFixed(2) }
+      }},
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#7a8fa6', maxTicksLimit: 6, font: { size: 10 } } },
+        y: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#7a8fa6', font: { size: 10 }, callback: v => '$' + v.toLocaleString() } }
+      }
+    }
+  });
+}
+
+async function fetchAnalysis() {
+  try {
+    const r = await fetch('/api/analysis');
+    if (!r.ok) return;
+    const d = await r.json();
+
+    // ── Populate prediction cards ──────────────────────────────────
+    document.getElementById('predVal').textContent = d.prediction || '—';
+    document.getElementById('predVal').style.color = d.prediction === 'MISS' ? 'var(--red)' : 'var(--green)';
+    document.getElementById('predEvent').textContent = (d.event_type || '—') + ' · ' + (d.as_of_date || '');
+    document.getElementById('confVal').textContent = d.confidence ? d.confidence.toFixed(1) + '%' : '—';
+
+    // ── Populate situation grid ────────────────────────────────────
+    const sit = d.situation || {};
+    const colorVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (v === undefined || v === null) { el.textContent = '—'; el.className = 'sit-val'; return; }
+      const n = parseFloat(v);
+      el.textContent = (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+      el.className = 'sit-val ' + (n >= 0 ? 'pos' : 'neg');
+    };
+    colorVal('s1d', sit.pre_return_1d);
+    colorVal('s3d', sit.pre_return_3d);
+    colorVal('s5d', sit.pre_return_5d);
+    colorVal('ssma', sit.dist_sma200);
+    document.getElementById('srsi').textContent = sit.rsi_14d ? parseFloat(sit.rsi_14d).toFixed(1) : '—';
+    document.getElementById('srsi').className = 'sit-val';
+    document.getElementById('satr').textContent = sit.atr_14d ? parseFloat(sit.atr_14d).toFixed(2) : '—';
+    document.getElementById('satr').className = 'sit-val';
+
+    // ── Render AI reasoning note ───────────────────────────────────
+    // Convert the raw markdown content to styled HTML directly
+    const content = d.content || '';
+    const noteEl = document.getElementById('analysisNote');
+
+    // Extract just the AI Reasoning Note section (after "## 🧠 AI Reasoning Note")
+    const aiStart = content.indexOf('AI Reasoning Note');
+    const aiSection = aiStart !== -1 ? content.slice(aiStart + 'AI Reasoning Note'.length) : content;
+
+    // Convert markdown bold sections to styled HTML
+    const sectionColors = {
+      'PREDICTION': '#f4c542',
+      'THE SETUP':  '#4facfe',
+      'THE EVIDENCE': '#00d68f',
+      'THE RISK':   '#ff4d6d',
+      'THE TELL':   '#a78bfa',
+      'GOLD POSITIONING': '#f4c542',
+    };
+
+    let html = aiSection
+      .split('\n')
+      .filter(l => l.trim() && !l.startsWith('---') && !l.startsWith('*Generated') && !l.startsWith('*Data source'))
+      .map(line => {
+        // Replace **SECTION**: label with colored heading
+        let processed = line;
+        for (const [key, color] of Object.entries(sectionColors)) {
+          if (processed.includes('**' + key + '**')) {
+            processed = processed.replace(
+              '**' + key + '**:',
+              `<strong style="color:${color};display:block;margin-top:12px;margin-bottom:4px;">${key}</strong>`
+            ).replace('**' + key + '**', `<strong style="color:${color};">${key}</strong>`);
+          }
+        }
+        // Replace remaining **text** with bold
+        processed = processed.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        return `<p style="margin-bottom:8px;line-height:1.65;">${processed}</p>`;
+      })
+      .join('');
+
+    noteEl.innerHTML = html || '<span style="color:var(--muted);">No content available.</span>';
+  } catch(e) {
+    console.error('fetchAnalysis error:', e);
+  }
+}
+
+async function fetchPatterns() {
+  try {
+    const r = await fetch('/api/patterns');
+    if (!r.ok) return;
+    const d = await r.json();
+    const tbody = document.getElementById('patternBody');
+    tbody.innerHTML = '';
+    for (const p of d.patterns) {
+      const o = p.top_outcome === 1 ? 'BEAT' : p.top_outcome === -1 ? 'MISS' : 'INLINE';
+      const cls = p.top_outcome === 1 ? 'outcome-beat' : p.top_outcome === -1 ? 'outcome-miss' : '';
+      const t1c = p.avg_t1 >= 0 ? 'pos' : 'neg';
+      const t5c = p.avg_t5 >= 0 ? 'pos' : 'neg';
+      tbody.innerHTML += `<tr>
+        <td>#${p.pattern_id}</td>
+        <td>${p.n_events}</td>
+        <td><span class="outcome-badge ${cls}">${o}</span></td>
+        <td>${p.confidence}%</td>
+        <td>${p.similarity}%</td>
+        <td class="${t1c}">${p.avg_t1 >= 0 ? '+' : ''}${p.avg_t1}%</td>
+        <td class="${t5c}">${p.avg_t5 >= 0 ? '+' : ''}${p.avg_t5}%</td>
+        <td>${p.vol_regime}</td>
+      </tr>`;
+    }
+  } catch(e) { console.error(e); }
+}
+
+async function fetchHistory() {
+  const r = await fetch('/api/analysis-list');
+  const d = await r.json();
+  const list = document.getElementById('historyList');
+  list.innerHTML = '';
+  for (const a of d.analyses) {
+    list.innerHTML += `<div class="history-item">
+      <div class="history-name">${a.filename.replace('_Analysis.md','').replace(/_/g,' ')}</div>
+      <div class="history-date">${a.date}</div>
+    </div>`;
+  }
+}
+
+async function runAnalysis() {
+  const event = document.getElementById('eventSelect').value;
+  const btn = document.getElementById('runBtn');
+  const status = document.getElementById('runStatus');
+  const overlay = document.getElementById('loadingOverlay');
+
+  btn.disabled = true;
+  status.textContent = 'Running pipeline...';
+  status.className = 'run-status loading';
+  overlay.classList.add('active');
+
+  try {
+    const r = await fetch('/api/run-pipeline', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({event})
+    });
+    const d = await r.json();
+    if (d.status === 'success') {
+      status.textContent = '✓ Analysis complete!';
+      status.className = 'run-status done';
+      await loadAll();
+      // Refresh calendar so the AI prediction badge updates
+      calendarData = [];
+      await fetchCalendar();
+    } else {
+      status.textContent = '✗ Error: ' + d.message;
+      status.className = 'run-status err';
+    }
+  } catch(e) {
+    status.textContent = '✗ Server error';
+    status.className = 'run-status err';
+  } finally {
+    btn.disabled = false;
+    overlay.classList.remove('active');
+  }
+}
+
+async function loadAll() {
+  const promises = [fetchStatus(), fetchChart(), fetchAnalysis(), fetchPatterns(), fetchHistory()];
+  // If calendar was already loaded, refresh it too
+  if (calendarData.length > 0) promises.push(fetchCalendar());
+  await Promise.all(promises);
+}
+
+loadAll();
+setInterval(fetchStatus, 60000);
+</script>
+</body>
+</html>

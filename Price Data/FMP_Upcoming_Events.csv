@@ -1,0 +1,16 @@
+DateTime,Currency,Impact,Event,Actual,Forecast,Previous
+2026-05-31T08:30:00-04:00,USD,Low,FOMC Member Waller Speaks,,,
+2026-05-31T20:30:00-04:00,USD,Medium,FOMC Member Powell Speaks,,,
+2026-06-01T10:00:00-04:00,USD,High Impact Expected,ISM Manufacturing PMI,,53.3,52.7
+2026-06-02T01:50:00-04:00,USD,Low,FOMC Member Kashkari Speaks,,,
+2026-06-02T08:30:00-04:00,USD,Low,FOMC Member Hammack Speaks,,,
+2026-06-03T08:15:00-04:00,USD,High Impact Expected,ADP Non-Farm Employment Change,,116K,109K
+2026-06-03T09:00:00-04:00,USD,Low,FOMC Member Barr Speaks,,,
+2026-06-03T10:00:00-04:00,USD,High Impact Expected,ISM Services PMI,,53.8,53.6
+2026-06-03T15:00:00-04:00,USD,Low,FOMC Member Logan Speaks,,,
+2026-06-04T08:30:00-04:00,USD,Low,FOMC Member Barkin Speaks,,,
+2026-06-04T13:10:00-04:00,USD,Low,FOMC Member Daly Speaks,,,
+2026-06-05T08:30:00-04:00,USD,High Impact Expected,Average Hourly Earnings m/m,,0.3%,0.2%
+2026-06-05T08:30:00-04:00,USD,High Impact Expected,Non-Farm Employment Change,,95K,115K
+2026-06-05T08:30:00-04:00,USD,High Impact Expected,Unemployment Rate,,4.3%,4.3%
+2026-06-06T12:00:00-04:00,USD,Low,FOMC Member Barr Speaks,,,
